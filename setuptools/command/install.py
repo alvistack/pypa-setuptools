@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import os
+import sys
+
 import inspect
 import platform
 from collections.abc import Callable
@@ -41,6 +44,11 @@ class install(orig.install):
             None,
             "used by system package builders to create 'flat' eggs",
         ),
+        (
+            'install-layout=',
+            None,
+            "installation layout to choose (known values: deb, unix)",
+        ),
     ]
     boolean_options = orig.install.boolean_options + [
         'old-and-unmanageable',
@@ -69,6 +77,8 @@ class install(orig.install):
         super().initialize_options()
         self.old_and_unmanageable = None
         self.single_version_externally_managed = None
+        self.install_layout = None
+        self.prefix_option = None
 
     def finalize_options(self) -> None:
         super().finalize_options()
@@ -80,6 +90,30 @@ class install(orig.install):
             raise DistutilsArgError(
                 "You must specify --record or --root when building system packages"
             )
+
+    def finalize_unix(self):
+        self.prefix_option = self.prefix
+        super().finalize_unix()
+        if self.install_layout:
+            if self.install_layout.lower() in ['deb']:
+                self.select_scheme("deb_system")
+            elif self.install_layout.lower() in ['unix']:
+                self.select_scheme("posix_prefix")
+            else:
+                raise DistutilsOptionError(
+                    "unknown value for --install-layout")
+        elif ((self.prefix_option and
+               os.path.normpath(self.prefix) != '/usr/local')
+              or sys.base_prefix != sys.prefix
+              or 'PYTHONUSERBASE' in os.environ
+              or 'VIRTUAL_ENV' in os.environ
+              or 'real_prefix' in sys.__dict__):
+            self.select_scheme("posix_prefix")
+        else:
+            if os.path.normpath(self.prefix) == '/usr/local':
+                self.prefix = self.exec_prefix = '/usr'
+                self.install_base = self.install_platbase = '/usr'
+            self.select_scheme("posix_local")
 
     def handle_extra_path(self):
         if self.root or self.single_version_externally_managed:

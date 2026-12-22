@@ -19,7 +19,7 @@ import sys
 import sysconfig
 from typing import TYPE_CHECKING, Literal, overload
 
-from jaraco.functools import pass_none
+from setuptools._vendor.jaraco.functools import pass_none
 
 from .ccompiler import CCompiler
 from .errors import DistutilsPlatformError
@@ -220,8 +220,15 @@ def _get_python_inc_nt(prefix, spec_prefix, plat_specific):
 
 # allow this behavior to be monkey-patched. Ref pypa/distutils#2.
 def _posix_lib(standard_lib, libpython, early_prefix, prefix):
+    is_default_prefix = not early_prefix or os.path.normpath(early_prefix) in ('/usr', '/usr/local')
     if standard_lib:
         return libpython
+    elif (is_default_prefix and
+              'PYTHONUSERBASE' not in os.environ and
+              'VIRTUAL_ENV' not in os.environ and
+              'real_prefix' not in sys.__dict__ and
+              sys.prefix == sys.base_prefix):
+            return os.path.join(prefix, "lib", "python3", "dist-packages")
     else:
         return os.path.join(libpython, "site-packages")
 
